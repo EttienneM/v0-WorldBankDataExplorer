@@ -1,5 +1,7 @@
 "use client"
 
+import type React from "react"
+
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -8,8 +10,11 @@ import { CountrySelector } from "@/components/country-selector"
 import { TopicSelector } from "@/components/topic-selector"
 import { IndicatorSelector } from "@/components/indicator-selector"
 import { DataChart } from "@/components/data-chart"
+import { DataTable } from "@/components/data-table"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { AlertCircle, Loader2 } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 
 export interface Country {
   id: string
@@ -38,6 +43,7 @@ export interface DataPoint {
 }
 
 export default function WorldBankExplorer() {
+  const currentYear = new Date().getFullYear()
   const [countries, setCountries] = useState<Country[]>([])
   const [selectedCountries, setSelectedCountries] = useState<Country[]>([])
   const [topics, setTopics] = useState<Topic[]>([])
@@ -50,6 +56,9 @@ export default function WorldBankExplorer() {
   const [isChartVisible, setIsChartVisible] = useState<boolean>(false)
   const [activeTab, setActiveTab] = useState<string>("selection")
   const [error, setError] = useState<string | null>(null)
+  const [startYear, setStartYear] = useState<number>(currentYear - 20)
+  const [endYear, setEndYear] = useState<number>(currentYear)
+  const [yearRangeError, setYearRangeError] = useState<string | null>(null)
 
   // Fetch countries using our server-side API route
   useEffect(() => {
@@ -120,6 +129,7 @@ export default function WorldBankExplorer() {
 
       try {
         setLoading(true)
+        console.log(`Fetching indicators for topic: ${selectedTopic.value} (ID: ${selectedTopic.id})`)
 
         const response = await fetch(`/api/indicators/${selectedTopic.id}`)
 
@@ -131,10 +141,13 @@ export default function WorldBankExplorer() {
         const data = await response.json()
 
         if (Array.isArray(data)) {
-          console.log(`Fetched ${data.length} indicators for topic ${selectedTopic.id}`)
-          setIndicators(data)
+          console.log(`Successfully fetched ${data.length} indicators for topic ${selectedTopic.id}`)
+
+          // Sort indicators alphabetically by name for better usability
+          const sortedIndicators = [...data].sort((a, b) => a.name.localeCompare(b.name))
+          setIndicators(sortedIndicators)
         } else {
-          console.error("Invalid indicators response format")
+          console.error("Invalid indicators response format:", data)
           setIndicators([])
         }
       } catch (error) {
@@ -149,9 +162,48 @@ export default function WorldBankExplorer() {
     setSelectedIndicators([])
   }, [selectedTopic])
 
+  // Validate year range
+  const validateYearRange = (): boolean => {
+    if (startYear > endYear) {
+      setYearRangeError("Start year must be less than or equal to end year")
+      return false
+    }
+
+    if (startYear < 1960) {
+      setYearRangeError("Start year must be 1960 or later (earliest World Bank data)")
+      return false
+    }
+
+    if (endYear > currentYear) {
+      setYearRangeError(`End year cannot be in the future (max: ${currentYear})`)
+      return false
+    }
+
+    setYearRangeError(null)
+    return true
+  }
+
+  const handleStartYearChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = Number.parseInt(e.target.value)
+    if (!isNaN(value)) {
+      setStartYear(value)
+    }
+  }
+
+  const handleEndYearChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = Number.parseInt(e.target.value)
+    if (!isNaN(value)) {
+      setEndYear(value)
+    }
+  }
+
   const handleGenerateChart = async () => {
     if (selectedCountries.length === 0 || selectedIndicators.length === 0) {
       alert("Please select at least one country and one indicator")
+      return
+    }
+
+    if (!validateYearRange()) {
       return
     }
 
@@ -160,8 +212,6 @@ export default function WorldBankExplorer() {
 
     try {
       const countryIds = selectedCountries.map((country) => country.id).join(";")
-      const startYear = new Date().getFullYear() - 20
-      const endYear = new Date().getFullYear()
       const allData: DataPoint[] = []
 
       for (const indicator of selectedIndicators) {
@@ -206,7 +256,9 @@ export default function WorldBankExplorer() {
         setIsChartVisible(true)
         setActiveTab("chart")
       } else {
-        alert("No data available for the selected countries and indicators. Try selecting different options.")
+        alert(
+          "No data available for the selected countries and indicators. Try selecting different options or adjusting the year range.",
+        )
       }
     } catch (error) {
       console.error("Error in chart generation:", error)
@@ -236,6 +288,9 @@ export default function WorldBankExplorer() {
             <TabsTrigger value="selection">Selection</TabsTrigger>
             <TabsTrigger value="chart" disabled={!isChartVisible}>
               Chart
+            </TabsTrigger>
+            <TabsTrigger value="table" disabled={!isChartVisible}>
+              Table
             </TabsTrigger>
           </TabsList>
           <TabsContent value="selection">
@@ -268,9 +323,45 @@ export default function WorldBankExplorer() {
                     indicators={indicators}
                     selectedIndicators={selectedIndicators}
                     setSelectedIndicators={setSelectedIndicators}
+                    loading={loading}
                   />
                 </div>
               )}
+
+              <div>
+                <h3 className="text-lg font-medium mb-2">Year Range</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="startYear">Start Year</Label>
+                    <Input
+                      id="startYear"
+                      type="number"
+                      min="1960"
+                      max={endYear}
+                      value={startYear}
+                      onChange={handleStartYearChange}
+                      onBlur={validateYearRange}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="endYear">End Year</Label>
+                    <Input
+                      id="endYear"
+                      type="number"
+                      min={startYear}
+                      max={currentYear}
+                      value={endYear}
+                      onChange={handleEndYearChange}
+                      onBlur={validateYearRange}
+                    />
+                  </div>
+                </div>
+                {yearRangeError && <p className="text-sm text-red-500 mt-2">{yearRangeError}</p>}
+                <p className="text-xs text-muted-foreground mt-2">
+                  World Bank data is available from 1960 to {currentYear}. Selecting a narrower range may improve chart
+                  readability.
+                </p>
+              </div>
             </div>
           </TabsContent>
           <TabsContent value="chart">
@@ -283,11 +374,22 @@ export default function WorldBankExplorer() {
               <div className="text-center py-8">No data available</div>
             )}
           </TabsContent>
+          <TabsContent value="table">
+            {chartData.length > 0 ? (
+              <DataTable
+                data={chartData}
+                topic={selectedTopic ? selectedTopic.value : "World Bank Data Visualization"}
+              />
+            ) : (
+              <div className="text-center py-8">No data available</div>
+            )}
+          </TabsContent>
         </Tabs>
       </CardContent>
       <CardFooter className="flex justify-between">
         <div className="text-sm text-muted-foreground">
           {selectedCountries.length} countries and {selectedIndicators.length} indicators selected
+          {startYear && endYear && ` • Years: ${startYear}-${endYear}`}
         </div>
         <Button
           onClick={handleGenerateChart}

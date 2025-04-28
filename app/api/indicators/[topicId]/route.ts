@@ -3,6 +3,8 @@ import { NextResponse } from "next/server"
 export async function GET(request: Request, { params }: { params: { topicId: string } }) {
   const { topicId } = params
 
+  console.log(`Fetching indicators for topic ID: ${topicId}`)
+
   try {
     let allIndicators: any[] = []
     let page = 1
@@ -10,6 +12,7 @@ export async function GET(request: Request, { params }: { params: { topicId: str
 
     while (hasMorePages) {
       const url = `https://api.worldbank.org/v2/topic/${topicId}/indicator?format=json&per_page=500&page=${page}`
+      console.log(`Fetching indicators page ${page} from: ${url}`)
 
       const response = await fetch(url, {
         headers: {
@@ -29,6 +32,8 @@ export async function GET(request: Request, { params }: { params: { topicId: str
 
       const [metadata, indicators] = data
 
+      console.log(`Page ${page}: Found ${indicators.length} indicators, total pages: ${metadata.pages}`)
+
       if (Array.isArray(indicators) && indicators.length > 0) {
         allIndicators = [...allIndicators, ...indicators]
 
@@ -43,6 +48,7 @@ export async function GET(request: Request, { params }: { params: { topicId: str
       }
     }
 
+    console.log(`Total indicators fetched for topic ${topicId}: ${allIndicators.length}`)
     return NextResponse.json(allIndicators)
   } catch (error) {
     console.error(`Error fetching indicators for topic ${topicId}:`, error)
