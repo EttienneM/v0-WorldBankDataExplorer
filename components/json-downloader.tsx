@@ -22,6 +22,13 @@ interface Indicator {
   description: string
 }
 
+interface SearchResult {
+  topicName: string
+  topicDescription: string
+  indicatorName: string
+  indicatorDescription: string
+}
+
 export function JsonDownloader() {
   const [topics, setTopics] = useState<Topic[]>([])
   const [loading, setLoading] = useState(false)
@@ -30,7 +37,7 @@ export function JsonDownloader() {
   const [completedTopics, setCompletedTopics] = useState(0)
   const [statusMessage, setStatusMessage] = useState("")
   const [searchQuery, setSearchQuery] = useState("")
-  const [searchResults, setSearchResults] = useState<{ topicName: string; indicatorName: string }[]>([])
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [isSearching, setIsSearching] = useState(false)
 
   const fetchAllData = async () => {
@@ -166,7 +173,7 @@ export function JsonDownloader() {
     if (topics.length === 0) return
 
     setIsSearching(true)
-    const results: { topicName: string; indicatorName: string }[] = []
+    const results: SearchResult[] = []
 
     // If search query is empty, show all indicators
     if (!searchQuery.trim()) {
@@ -174,7 +181,9 @@ export function JsonDownloader() {
         topic.indicators.forEach((indicator) => {
           results.push({
             topicName: topic.name,
+            topicDescription: topic.description,
             indicatorName: indicator.name,
+            indicatorDescription: indicator.description,
           })
         })
       })
@@ -193,7 +202,6 @@ export function JsonDownloader() {
 
     const query = searchQuery.toLowerCase().trim()
 
-    // Rest of the search function remains the same...
     // Search through all topics and indicators
     topics.forEach((topic) => {
       // Check if topic matches
@@ -204,7 +212,9 @@ export function JsonDownloader() {
         topic.indicators.forEach((indicator) => {
           results.push({
             topicName: topic.name,
+            topicDescription: topic.description,
             indicatorName: indicator.name,
+            indicatorDescription: indicator.description,
           })
         })
       } else {
@@ -217,7 +227,9 @@ export function JsonDownloader() {
           ) {
             results.push({
               topicName: topic.name,
+              topicDescription: topic.description,
               indicatorName: indicator.name,
+              indicatorDescription: indicator.description,
             })
           }
         })
@@ -299,17 +311,32 @@ export function JsonDownloader() {
             </Button>
           </div>
 
-          {/* Search results */}
+          {/* Search results with enhanced display */}
           {searchResults.length > 0 && (
             <div className="border rounded-md">
               <div className="bg-muted px-4 py-2 border-b">
                 <h3 className="font-medium">Search Results ({searchResults.length})</h3>
               </div>
-              <ScrollArea className="h-[300px]">
-                <div className="p-4 space-y-2">
+              <ScrollArea className="h-[400px]">
+                <div className="p-4 space-y-4">
                   {searchResults.map((result, index) => (
-                    <div key={index} className="text-sm border-b pb-2 last:border-0 last:pb-0">
-                      <span className="font-medium">{result.topicName}:</span> {result.indicatorName}
+                    <div key={index} className="pb-4 border-b last:border-0 last:pb-0">
+                      <div className="mb-1">
+                        <span className="font-bold">{result.topicName}:</span>{" "}
+                        <span className="font-bold">{result.indicatorName}</span>
+                      </div>
+
+                      {result.topicDescription && (
+                        <div className="text-sm text-muted-foreground mb-1">
+                          <span className="font-medium">Topic:</span> {result.topicDescription}
+                        </div>
+                      )}
+
+                      {result.indicatorDescription && (
+                        <div className="text-sm text-muted-foreground">
+                          <span className="font-medium">Indicator:</span> {result.indicatorDescription}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
