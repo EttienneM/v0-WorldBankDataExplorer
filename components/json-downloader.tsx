@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress"
 import { Download, Loader2 } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
+import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 interface Topic {
   id: string
@@ -27,6 +29,9 @@ export function JsonDownloader() {
   const [totalTopics, setTotalTopics] = useState(0)
   const [completedTopics, setCompletedTopics] = useState(0)
   const [statusMessage, setStatusMessage] = useState("")
+  const [searchQuery, setSearchQuery] = useState("")
+  const [searchResults, setSearchResults] = useState<{ topicName: string; indicatorName: string }[]>([])
+  const [isSearching, setIsSearching] = useState(false)
 
   const fetchAllData = async () => {
     setLoading(true)
@@ -157,6 +162,60 @@ export function JsonDownloader() {
     }
   }
 
+  const searchData = () => {
+    if (!searchQuery.trim() || topics.length === 0) return
+
+    setIsSearching(true)
+    const results: { topicName: string; indicatorName: string }[] = []
+
+    const query = searchQuery.toLowerCase().trim()
+
+    // Search through all topics and indicators
+    topics.forEach((topic) => {
+      // Check if topic matches
+      const topicMatches = topic.name.toLowerCase().includes(query) || topic.description.toLowerCase().includes(query)
+
+      // If topic matches, add all its indicators
+      if (topicMatches) {
+        topic.indicators.forEach((indicator) => {
+          results.push({
+            topicName: topic.name,
+            indicatorName: indicator.name,
+          })
+        })
+      } else {
+        // Otherwise, check each indicator
+        topic.indicators.forEach((indicator) => {
+          if (
+            indicator.name.toLowerCase().includes(query) ||
+            indicator.description.toLowerCase().includes(query) ||
+            indicator.id.toLowerCase().includes(query)
+          ) {
+            results.push({
+              topicName: topic.name,
+              indicatorName: indicator.name,
+            })
+          }
+        })
+      }
+    })
+
+    setSearchResults(results)
+    setIsSearching(false)
+
+    if (results.length === 0) {
+      toast({
+        title: "No results found",
+        description: `No matches found for "${searchQuery}"`,
+      })
+    } else {
+      toast({
+        title: "Search completed",
+        description: `Found ${results.length} matches for "${searchQuery}"`,
+      })
+    }
+  }
+
   return (
     <Card className="w-full">
       <CardHeader>
@@ -187,6 +246,53 @@ export function JsonDownloader() {
             </p>
           </div>
         )}
+
+        {/* Search section */}
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            <Input
+              placeholder="Search topics and indicators..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && topics.length > 0) {
+                  searchData()
+                }
+              }}
+            />
+            <Button
+              onClick={searchData}
+              disabled={loading || topics.length === 0 || isSearching || !searchQuery.trim()}
+            >
+              {isSearching ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Searching...
+                </>
+              ) : (
+                "Search"
+              )}
+            </Button>
+          </div>
+
+          {/* Search results */}
+          {searchResults.length > 0 && (
+            <div className="border rounded-md">
+              <div className="bg-muted px-4 py-2 border-b">
+                <h3 className="font-medium">Search Results ({searchResults.length})</h3>
+              </div>
+              <ScrollArea className="h-[300px]">
+                <div className="p-4 space-y-2">
+                  {searchResults.map((result, index) => (
+                    <div key={index} className="text-sm border-b pb-2 last:border-0 last:pb-0">
+                      <span className="font-medium">{result.topicName}:</span> {result.indicatorName}
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            </div>
+          )}
+        </div>
       </CardContent>
       <CardFooter className="flex justify-between">
         <Button variant="outline" onClick={fetchAllData} disabled={loading}>
