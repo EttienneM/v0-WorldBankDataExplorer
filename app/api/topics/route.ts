@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 
 export async function GET() {
   try {
-    const response = await fetch("https://api.worldbank.org/v2/topic?format=json", {
+    const response = await fetch("https://api.worldbank.org/v2/topic?format=json&per_page=100", {
       headers: {
         "Content-Type": "application/json",
       },
@@ -18,7 +18,14 @@ export async function GET() {
       throw new Error("Invalid API response format")
     }
 
-    return NextResponse.json(data[1])
+    // Format the topics with consistent field names
+    const formattedTopics = data[1].map((topic: any) => ({
+      id: topic.id,
+      value: topic.value,
+      sourceNote: topic.sourceNote || "",
+    }))
+
+    return NextResponse.json(formattedTopics)
   } catch (error) {
     console.error("Error fetching topics:", error)
     return NextResponse.json(

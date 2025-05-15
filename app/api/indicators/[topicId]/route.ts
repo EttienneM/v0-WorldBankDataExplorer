@@ -9,15 +9,17 @@ export async function GET(request: Request, { params }: { params: { topicId: str
     let allIndicators: any[] = []
     let page = 1
     let hasMorePages = true
+    const pageSize = 500
 
     while (hasMorePages) {
-      const url = `https://api.worldbank.org/v2/topic/${topicId}/indicator?format=json&per_page=500&page=${page}`
+      const url = `https://api.worldbank.org/v2/topic/${topicId}/indicator?format=json&per_page=${pageSize}&page=${page}`
       console.log(`Fetching indicators page ${page} from: ${url}`)
 
       const response = await fetch(url, {
         headers: {
           "Content-Type": "application/json",
         },
+        cache: "no-store", // Ensure we don't cache these requests
       })
 
       if (!response.ok) {
@@ -35,7 +37,14 @@ export async function GET(request: Request, { params }: { params: { topicId: str
       console.log(`Page ${page}: Found ${indicators.length} indicators, total pages: ${metadata.pages}`)
 
       if (Array.isArray(indicators) && indicators.length > 0) {
-        allIndicators = [...allIndicators, ...indicators]
+        // Format indicators with consistent field names
+        const formattedIndicators = indicators.map((indicator: any) => ({
+          id: indicator.id,
+          name: indicator.name,
+          sourceNote: indicator.sourceNote || "",
+        }))
+
+        allIndicators = [...allIndicators, ...formattedIndicators]
 
         // Check if there are more pages
         if (metadata.page < metadata.pages) {
