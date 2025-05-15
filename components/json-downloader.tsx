@@ -163,13 +163,37 @@ export function JsonDownloader() {
   }
 
   const searchData = () => {
-    if (!searchQuery.trim() || topics.length === 0) return
+    if (topics.length === 0) return
 
     setIsSearching(true)
     const results: { topicName: string; indicatorName: string }[] = []
 
+    // If search query is empty, show all indicators
+    if (!searchQuery.trim()) {
+      topics.forEach((topic) => {
+        topic.indicators.forEach((indicator) => {
+          results.push({
+            topicName: topic.name,
+            indicatorName: indicator.name,
+          })
+        })
+      })
+
+      // Limit results to prevent overwhelming the UI
+      const limitedResults = results.slice(0, 100)
+      setSearchResults(limitedResults)
+      setIsSearching(false)
+
+      toast({
+        title: "Showing sample results",
+        description: `Displaying first 100 of ${results.length} total indicators`,
+      })
+      return
+    }
+
     const query = searchQuery.toLowerCase().trim()
 
+    // Rest of the search function remains the same...
     // Search through all topics and indicators
     topics.forEach((topic) => {
       // Check if topic matches
@@ -262,7 +286,7 @@ export function JsonDownloader() {
             />
             <Button
               onClick={searchData}
-              disabled={loading || topics.length === 0 || isSearching || !searchQuery.trim()}
+              disabled={loading || topics.length === 0 || isSearching || (searchQuery.trim() === "" && !topics.length)}
             >
               {isSearching ? (
                 <>
