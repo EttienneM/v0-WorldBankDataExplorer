@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -41,6 +41,9 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
   const [selectedResults, setSelectedResults] = useState<SearchResult[]>([])
 
+  // Use a ref to track if we're currently performing a search
+  const isSearching = useRef(false)
+
   // Load the topics and indicators data from the JSON file
   useEffect(() => {
     const fetchData = async () => {
@@ -74,6 +77,9 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
 
   // Update selected results when selectedIndicators changes
   useEffect(() => {
+    // Skip this effect if we're in the middle of a search operation
+    if (isSearching.current) return
+
     if (selectedIndicators.length > 0) {
       const selectedIds = new Set(selectedIndicators.map((ind) => ind.id))
 
@@ -85,7 +91,7 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
         })),
       )
 
-      // Create selected results from selectedIndicators if not already in results
+      // Create selected results from selectedIndicators
       const newSelectedResults = selectedIndicators.map((indicator) => {
         const existingResult = searchResults.find((r) => r.id === indicator.id)
         if (existingResult) {
@@ -110,14 +116,20 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
     } else {
       setSelectedResults([])
     }
-  }, [selectedIndicators])
+  }, [selectedIndicators, searchResults])
 
-  const searchData = () => {
+  const searchData = async () => {
     if (topics.length === 0) return
 
-    // Clear previous search results before starting a new search
+    // Set the searching flag to true
+    isSearching.current = true
+
+    // Clear previous search results
     setSearchResults([])
     setLoading(true)
+
+    // Small delay to ensure state updates properly
+    await new Promise((resolve) => setTimeout(resolve, 10))
 
     const results: SearchResult[] = []
 
@@ -148,6 +160,9 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
 
       setSearchResults(results)
       setLoading(false)
+
+      // Reset the searching flag
+      isSearching.current = false
 
       toast({
         title: "Showing sample indicators",
@@ -184,6 +199,9 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
 
     setSearchResults(results)
     setLoading(false)
+
+    // Reset the searching flag
+    isSearching.current = false
 
     if (results.length === 0) {
       toast({
@@ -247,7 +265,7 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !dataLoading) {
+              if (e.key === "Enter" && !dataLoading && !loading) {
                 searchData()
               }
             }}
