@@ -115,7 +115,10 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
   const searchData = () => {
     if (topics.length === 0) return
 
+    // Clear previous search results before starting a new search
+    setSearchResults([])
     setLoading(true)
+
     const results: SearchResult[] = []
 
     // If search query is empty, show a sample of indicators (first 100)
