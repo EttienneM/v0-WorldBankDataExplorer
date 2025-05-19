@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CountrySelector } from "@/components/country-selector"
-import { TopicSelector } from "@/components/topic-selector"
-import { IndicatorSelector } from "@/components/indicator-selector"
+import { IndicatorSearch } from "@/components/indicator-search"
 import { DataChart } from "@/components/data-chart"
 import { DataTable } from "@/components/data-table"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -21,12 +20,6 @@ export interface Country {
   name: string
   iso2Code: string
   region: { value: string; id: string }
-}
-
-export interface Topic {
-  id: string
-  value: string
-  sourceNote: string
 }
 
 export interface Indicator {
@@ -42,13 +35,16 @@ export interface DataPoint {
   value: number
 }
 
+export interface Topic {
+  id: string
+  value: string
+  sourceNote?: string
+}
+
 export default function WorldBankExplorer() {
   const currentYear = new Date().getFullYear()
   const [countries, setCountries] = useState<Country[]>([])
   const [selectedCountries, setSelectedCountries] = useState<Country[]>([])
-  const [topics, setTopics] = useState<Topic[]>([])
-  const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null)
-  const [indicators, setIndicators] = useState<Indicator[]>([])
   const [selectedIndicators, setSelectedIndicators] = useState<Indicator[]>([])
   const [chartData, setChartData] = useState<DataPoint[]>([])
   const [loading, setLoading] = useState<boolean>(false)
@@ -93,76 +89,6 @@ export default function WorldBankExplorer() {
     fetchCountries()
   }, [])
 
-  // Fetch topics using our server-side API route
-  useEffect(() => {
-    const fetchTopics = async () => {
-      try {
-        const response = await fetch("/api/topics")
-
-        if (!response.ok) {
-          const errorData = await response.json()
-          throw new Error(errorData.error || `Server responded with status: ${response.status}`)
-        }
-
-        const data = await response.json()
-
-        if (Array.isArray(data) && data.length > 0) {
-          setTopics(data)
-        } else {
-          console.error("No topics returned from API")
-        }
-      } catch (error) {
-        console.error("Error fetching topics:", error)
-      }
-    }
-
-    fetchTopics()
-  }, [])
-
-  // Fetch indicators when topic changes using our server-side API route
-  useEffect(() => {
-    const fetchIndicators = async () => {
-      if (!selectedTopic) {
-        setIndicators([])
-        return
-      }
-
-      try {
-        setLoading(true)
-        console.log(`Fetching indicators for topic: ${selectedTopic.value} (ID: ${selectedTopic.id})`)
-
-        const response = await fetch(`/api/indicators/${selectedTopic.id}`)
-
-        if (!response.ok) {
-          const errorData = await response.json()
-          throw new Error(errorData.error || `Server responded with status: ${response.status}`)
-        }
-
-        const data = await response.json()
-
-        if (Array.isArray(data)) {
-          console.log(`Successfully fetched ${data.length} indicators for topic ${selectedTopic.id}`)
-
-          // Sort indicators alphabetically by name for better usability
-          const sortedIndicators = [...data].sort((a, b) => a.name.localeCompare(b.name))
-          setIndicators(sortedIndicators)
-        } else {
-          console.error("Invalid indicators response format:", data)
-          setIndicators([])
-        }
-      } catch (error) {
-        console.error("Error fetching indicators:", error)
-        setIndicators([])
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchIndicators()
-    setSelectedIndicators([])
-  }, [selectedTopic])
-
-  // Validate year range
   const validateYearRange = (): boolean => {
     if (startYear > endYear) {
       setYearRangeError("Start year must be less than or equal to end year")
@@ -272,7 +198,7 @@ export default function WorldBankExplorer() {
     <Card className="w-full">
       <CardHeader>
         <CardTitle>World Bank Data Explorer</CardTitle>
-        <CardDescription>Select countries, a topic, and indicators to visualize World Bank data</CardDescription>
+        <CardDescription>Search for indicators and select countries to visualize World Bank data</CardDescription>
       </CardHeader>
       <CardContent>
         {error && (
@@ -296,6 +222,10 @@ export default function WorldBankExplorer() {
           <TabsContent value="selection">
             <div className="space-y-6">
               <div>
+                <IndicatorSearch onIndicatorsSelected={setSelectedIndicators} selectedIndicators={selectedIndicators} />
+              </div>
+
+              <div>
                 <h3 className="text-lg font-medium mb-2">Countries</h3>
                 {countriesLoading ? (
                   <div className="flex items-center space-x-2">
@@ -310,23 +240,6 @@ export default function WorldBankExplorer() {
                   />
                 )}
               </div>
-
-              <div>
-                <h3 className="text-lg font-medium mb-2">Topic</h3>
-                <TopicSelector topics={topics} selectedTopic={selectedTopic} setSelectedTopic={setSelectedTopic} />
-              </div>
-
-              {selectedTopic && (
-                <div>
-                  <h3 className="text-lg font-medium mb-2">Indicators</h3>
-                  <IndicatorSelector
-                    indicators={indicators}
-                    selectedIndicators={selectedIndicators}
-                    setSelectedIndicators={setSelectedIndicators}
-                    loading={loading}
-                  />
-                </div>
-              )}
 
               <div>
                 <h3 className="text-lg font-medium mb-2">Year Range</h3>
@@ -366,20 +279,14 @@ export default function WorldBankExplorer() {
           </TabsContent>
           <TabsContent value="chart">
             {chartData.length > 0 ? (
-              <DataChart
-                data={chartData}
-                topic={selectedTopic ? selectedTopic.value : "World Bank Data Visualization"}
-              />
+              <DataChart data={chartData} topic="World Bank Data Visualization" />
             ) : (
               <div className="text-center py-8">No data available</div>
             )}
           </TabsContent>
           <TabsContent value="table">
             {chartData.length > 0 ? (
-              <DataTable
-                data={chartData}
-                topic={selectedTopic ? selectedTopic.value : "World Bank Data Visualization"}
-              />
+              <DataTable data={chartData} topic="World Bank Data Visualization" />
             ) : (
               <div className="text-center py-8">No data available</div>
             )}
