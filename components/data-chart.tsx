@@ -1,7 +1,24 @@
 "use client"
 
 import { useMemo, useState, useRef } from "react"
-import { Area, AreaChart, XAxis, YAxis, CartesianGrid, Legend, ResponsiveContainer, Tooltip } from "recharts"
+import {
+  Area,
+  AreaChart,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  Line,
+  LineChart,
+  Bar,
+  BarChart,
+  PieChart,
+  Pie,
+  Cell,
+  Sector,
+} from "recharts"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Download, Loader2 } from "lucide-react"
@@ -14,9 +31,13 @@ interface DataChartProps {
   topic: string
 }
 
+type ChartType = "area" | "line" | "bar" | "stackedBar" | "pie"
+
 export function DataChart({ data, topic }: DataChartProps) {
   const [selectedIndicator, setSelectedIndicator] = useState<string | null>(null)
+  const [chartType, setChartType] = useState<ChartType>("area")
   const [exporting, setExporting] = useState(false)
+  const [activePieIndex, setActivePieIndex] = useState(0)
   const chartRef = useRef<HTMLDivElement>(null)
 
   const indicators = useMemo(() => {
@@ -30,6 +51,26 @@ export function DataChart({ data, topic }: DataChartProps) {
   const years = useMemo(() => {
     return Array.from(new Set(data.map((item) => item.year))).sort((a, b) => a - b)
   }, [data])
+
+  // For pie chart, we need the most recent year with complete data
+  const mostRecentCompleteYear = useMemo(() => {
+    if (!selectedIndicator) return null
+
+    // Start from the most recent year and go backwards
+    const sortedYears = [...years].sort((a, b) => b - a)
+
+    for (const year of sortedYears) {
+      // Check if we have data for all countries in this year
+      const yearData = data.filter((item) => item.indicator === selectedIndicator && item.year === year)
+
+      if (yearData.length === countries.length) {
+        return year
+      }
+    }
+
+    // If no complete year found, return the most recent year
+    return sortedYears[0]
+  }, [data, selectedIndicator, countries, years])
 
   const chartData = useMemo(() => {
     if (!selectedIndicator && indicators.length > 0) {
@@ -61,6 +102,18 @@ export function DataChart({ data, topic }: DataChartProps) {
     console.log("Prepared chart data:", groupedByYear)
     return groupedByYear
   }, [data, selectedIndicator, countries, years, indicators])
+
+  // Prepare pie chart data
+  const pieChartData = useMemo(() => {
+    if (!selectedIndicator || !mostRecentCompleteYear) return []
+
+    const yearData = data.filter((item) => item.indicator === selectedIndicator && item.year === mostRecentCompleteYear)
+
+    return yearData.map((item) => ({
+      name: item.country,
+      value: item.value,
+    }))
+  }, [data, selectedIndicator, mostRecentCompleteYear])
 
   // Create a config object for the chart with better colors
   const chartConfig = useMemo(() => {
@@ -214,6 +267,233 @@ export function DataChart({ data, topic }: DataChartProps) {
     return [value.toLocaleString(), name]
   }
 
+  // Active shape for pie chart
+  const renderActiveShape = (props: any) => {
+    const RADIAN = Math.PI / 180
+    const { cx, cy, midAngle, innerRadius, outerRadius, startAngle, endAngle, fill, payload, percent, value } = props
+    const sin = Math.sin(-RADIAN * midAngle)
+    const cos = Math.cos(-RADIAN * midAngle)
+    const sx = cx + (outerRadius + 10) * cos
+    const sy = cy + (outerRadius + 10) * sin
+    const mx = cx + (outerRadius + 30) * cos
+    const my = cy + (outerRadius + 30) * sin
+    const ex = mx + (cos >= 0 ? 1 : -1) * 22
+    const ey = my
+    const textAnchor = cos >= 0 ? "start" : "end"
+
+    return (
+      <g>
+        <text x={cx} y={cy} dy={8} textAnchor="middle" fill={fill}>
+          {payload.name}
+        </text>
+        <Sector
+          cx={cx}
+          cy={cy}
+          innerRadius={innerRadius}
+          outerRadius={outerRadius}
+          startAngle={startAngle}
+          endAngle={endAngle}
+          fill={fill}
+        />
+        <Sector
+          cx={cx}
+          cy={cy}
+          startAngle={startAngle}
+          endAngle={endAngle}
+          innerRadius={outerRadius + 6}
+          outerRadius={outerRadius + 10}
+          fill={fill}
+        />
+        <path d={`M${sx},${sy}L${mx},${my}L${ex},${ey}`} stroke={fill} fill="none" />
+        <circle cx={ex} cy={ey} r={2} fill={fill} stroke="none" />
+        <text
+          x={ex + (cos >= 0 ? 1 : -1) * 12}
+          y={ey}
+          textAnchor={textAnchor}
+          fill="#333"
+        >{`${value.toLocaleString()}`}</text>
+        <text x={ex + (cos >= 0 ? 1 : -1) * 12} y={ey} dy={18} textAnchor={textAnchor} fill="#999">
+          {`(${(percent * 100).toFixed(2)}%)`}
+        </text>
+      </g>
+    )
+  }
+
+  // Render the appropriate chart based on the selected chart type
+  const renderChart = () => {
+    switch (chartType) {
+      case "area":
+        return (
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 50 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="year" angle={-45} textAnchor="end" height={70} tickMargin={20} />
+              <YAxis />
+              <Tooltip
+                formatter={tooltipFormatter}
+                labelFormatter={(label) => `Year: ${label}`}
+                contentStyle={{
+                  backgroundColor: "rgba(255, 255, 255, 0.9)",
+                  border: "1px solid #ccc",
+                  borderRadius: "4px",
+                  padding: "10px",
+                }}
+              />
+              <Legend />
+              {countries.map((country, index) => {
+                const colorIndex = index % colorPalette.length
+                const color = colorPalette[colorIndex]
+                return (
+                  <Area
+                    key={country}
+                    type="monotone"
+                    dataKey={country}
+                    stroke={color}
+                    fill={color}
+                    fillOpacity={0.3}
+                    name={country}
+                    connectNulls
+                    strokeWidth={2}
+                    dot={false}
+                    activeDot={{ r: 6, strokeWidth: 0 }}
+                  />
+                )
+              })}
+            </AreaChart>
+          </ResponsiveContainer>
+        )
+
+      case "line":
+        return (
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 50 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="year" angle={-45} textAnchor="end" height={70} tickMargin={20} />
+              <YAxis />
+              <Tooltip
+                formatter={tooltipFormatter}
+                labelFormatter={(label) => `Year: ${label}`}
+                contentStyle={{
+                  backgroundColor: "rgba(255, 255, 255, 0.9)",
+                  border: "1px solid #ccc",
+                  borderRadius: "4px",
+                  padding: "10px",
+                }}
+              />
+              <Legend />
+              {countries.map((country, index) => {
+                const colorIndex = index % colorPalette.length
+                const color = colorPalette[colorIndex]
+                return (
+                  <Line
+                    key={country}
+                    type="monotone"
+                    dataKey={country}
+                    stroke={color}
+                    name={country}
+                    connectNulls
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                    activeDot={{ r: 6, strokeWidth: 0 }}
+                  />
+                )
+              })}
+            </LineChart>
+          </ResponsiveContainer>
+        )
+
+      case "bar":
+        return (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 50 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="year" angle={-45} textAnchor="end" height={70} tickMargin={20} />
+              <YAxis />
+              <Tooltip
+                formatter={tooltipFormatter}
+                labelFormatter={(label) => `Year: ${label}`}
+                contentStyle={{
+                  backgroundColor: "rgba(255, 255, 255, 0.9)",
+                  border: "1px solid #ccc",
+                  borderRadius: "4px",
+                  padding: "10px",
+                }}
+              />
+              <Legend />
+              {countries.map((country, index) => {
+                const colorIndex = index % colorPalette.length
+                const color = colorPalette[colorIndex]
+                return <Bar key={country} dataKey={country} fill={color} name={country} radius={[4, 4, 0, 0]} />
+              })}
+            </BarChart>
+          </ResponsiveContainer>
+        )
+
+      case "stackedBar":
+        return (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 50 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="year" angle={-45} textAnchor="end" height={70} tickMargin={20} />
+              <YAxis />
+              <Tooltip
+                formatter={tooltipFormatter}
+                labelFormatter={(label) => `Year: ${label}`}
+                contentStyle={{
+                  backgroundColor: "rgba(255, 255, 255, 0.9)",
+                  border: "1px solid #ccc",
+                  borderRadius: "4px",
+                  padding: "10px",
+                }}
+              />
+              <Legend />
+              {countries.map((country, index) => {
+                const colorIndex = index % colorPalette.length
+                const color = colorPalette[colorIndex]
+                return <Bar key={country} dataKey={country} stackId="a" fill={color} name={country} />
+              })}
+            </BarChart>
+          </ResponsiveContainer>
+        )
+
+      case "pie":
+        return (
+          <div className="flex flex-col items-center">
+            {mostRecentCompleteYear && (
+              <div className="mb-4 text-center">
+                <h3 className="text-lg font-medium">Data for year {mostRecentCompleteYear}</h3>
+                <p className="text-sm text-muted-foreground">Showing distribution across countries</p>
+              </div>
+            )}
+            <ResponsiveContainer width="100%" height={400}>
+              <PieChart>
+                <Pie
+                  activeIndex={activePieIndex}
+                  activeShape={renderActiveShape}
+                  data={pieChartData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={60}
+                  outerRadius={120}
+                  fill="#8884d8"
+                  dataKey="value"
+                  onMouseEnter={(_, index) => setActivePieIndex(index)}
+                >
+                  {pieChartData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={colorPalette[index % colorPalette.length]} />
+                  ))}
+                </Pie>
+                <Tooltip formatter={(value) => value.toLocaleString()} />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        )
+
+      default:
+        return null
+    }
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -237,6 +517,20 @@ export function DataChart({ data, topic }: DataChartProps) {
                 ))}
               </SelectContent>
             </Select>
+
+            <Select value={chartType} onValueChange={(value) => setChartType(value as ChartType)}>
+              <SelectTrigger className="w-full md:w-[180px]">
+                <SelectValue placeholder="Chart Type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="area">Area Chart</SelectItem>
+                <SelectItem value="line">Line Chart</SelectItem>
+                <SelectItem value="bar">Bar Chart</SelectItem>
+                <SelectItem value="stackedBar">Stacked Bar</SelectItem>
+                <SelectItem value="pie">Pie Chart</SelectItem>
+              </SelectContent>
+            </Select>
+
             <Button variant="outline" onClick={exportChart} disabled={exporting}>
               {exporting ? (
                 <>
@@ -255,44 +549,7 @@ export function DataChart({ data, topic }: DataChartProps) {
       </CardHeader>
       <CardContent>
         <div className="h-[500px] w-full" ref={chartRef}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData} margin={{ top: 20, right: 30, left: 20, bottom: 50 }}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="year" angle={-45} textAnchor="end" height={70} tickMargin={20} />
-              <YAxis />
-              <Tooltip
-                formatter={tooltipFormatter}
-                labelFormatter={(label) => `Year: ${label}`}
-                contentStyle={{
-                  backgroundColor: "rgba(255, 255, 255, 0.9)",
-                  border: "1px solid #ccc",
-                  borderRadius: "4px",
-                  padding: "10px",
-                }}
-              />
-
-              <Legend />
-              {countries.map((country, index) => {
-                const colorIndex = index % colorPalette.length
-                const color = colorPalette[colorIndex]
-                return (
-                  <Area
-                    key={country}
-                    type="monotone"
-                    dataKey={country}
-                    stroke={color}
-                    fill={color}
-                    fillOpacity={0.3}
-                    name={country}
-                    connectNulls
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 6, strokeWidth: 0 }}
-                  />
-                )
-              })}
-            </AreaChart>
-          </ResponsiveContainer>
+          {renderChart()}
         </div>
       </CardContent>
     </Card>
