@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -39,10 +39,7 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
   const [dataLoading, setDataLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [searchResults, setSearchResults] = useState<SearchResult[]>([])
-  const [selectedResults, setSelectedResults] = useState<SearchResult[]>([])
-
-  // Use a ref to track if we're currently performing a search
-  const isSearching = useRef(false)
+  const [selectedResultsMap, setSelectedResultsMap] = useState<Record<string, SearchResult>>({})
 
   // Load the topics and indicators data from the JSON file
   useEffect(() => {
@@ -75,63 +72,61 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
     fetchData()
   }, [])
 
-  // Update selected results when selectedIndicators changes
+  // Update selected results map when selectedIndicators changes
   useEffect(() => {
-    // Skip this effect if we're in the middle of a search operation
-    if (isSearching.current) return
+    // Create a map of selected indicators for efficient lookup
+    const newSelectedMap: Record<string, SearchResult> = {}
 
-    if (selectedIndicators.length > 0) {
+    selectedIndicators.forEach((indicator) => {
+      // If we already have this indicator in our map, keep it
+      if (selectedResultsMap[indicator.id]) {
+        newSelectedMap[indicator.id] = selectedResultsMap[indicator.id]
+        return
+      }
+
+      // Otherwise create a new entry
+      newSelectedMap[indicator.id] = {
+        id: indicator.id,
+        name: indicator.name,
+        description: indicator.description || "",
+        topicName: "Selected Indicator",
+        topicDescription: "",
+        selected: true,
+      }
+    })
+
+    setSelectedResultsMap(newSelectedMap)
+
+    // Update search results to reflect current selection state
+    // but only if we have search results
+    if (searchResults.length > 0) {
       const selectedIds = new Set(selectedIndicators.map((ind) => ind.id))
 
-      // Map existing search results to update selected state
-      setSearchResults((prev) =>
-        prev.map((result) => ({
+      setSearchResults((prevResults) =>
+        prevResults.map((result) => ({
           ...result,
           selected: selectedIds.has(result.id),
         })),
       )
-
-      // Create selected results from selectedIndicators
-      const newSelectedResults = selectedIndicators.map((indicator) => {
-        const existingResult = searchResults.find((r) => r.id === indicator.id)
-        if (existingResult) {
-          return {
-            ...existingResult,
-            selected: true,
-          }
-        }
-
-        // Create a new result object if not found in search results
-        return {
-          id: indicator.id,
-          name: indicator.name,
-          description: indicator.description || "",
-          topicName: "Selected Indicator",
-          topicDescription: "",
-          selected: true,
-        }
-      })
-
-      setSelectedResults(newSelectedResults)
-    } else {
-      setSelectedResults([])
     }
-  }, [selectedIndicators, searchResults])
+  }, [selectedIndicators]) // Don't include searchResults in dependencies
 
   const searchData = async () => {
     if (topics.length === 0) return
 
-    // Set the searching flag to true
-    isSearching.current = true
-
-    // Clear previous search results
+    // First, clear existing search results and set loading state
     setSearchResults([])
     setLoading(true)
 
-    // Small delay to ensure state updates properly
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    // Small delay to ensure the UI updates before continuing
+    // This helps ensure the previous results are visibly cleared
+    await new Promise((resolve) => setTimeout(resolve, 50))
 
+    // Create a new array for search results
     const results: SearchResult[] = []
+
+    // Get the set of selected indicator IDs for efficient lookup
+    const selectedIds = new Set(selectedIndicators.map((ind) => ind.id))
 
     // If search query is empty, show a sample of indicators (first 100)
     if (!searchQuery.trim()) {
@@ -143,14 +138,11 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
         for (const indicator of topic.indicators) {
           if (sampleCount >= maxSamples) break
 
-          // Check if this indicator is already selected
-          const isSelected = selectedIndicators.some((i) => i.id === indicator.id)
-
           results.push({
             ...indicator,
             topicName: topic.name,
             topicDescription: topic.description,
-            selected: isSelected,
+            selected: selectedIds.has(indicator.id),
           })
 
           sampleCount++
@@ -158,11 +150,9 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
         if (sampleCount >= maxSamples) break
       }
 
+      // Set the new search results
       setSearchResults(results)
       setLoading(false)
-
-      // Reset the searching flag
-      isSearching.current = false
 
       toast({
         title: "Showing sample indicators",
@@ -184,24 +174,19 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
           indicator.id.toLowerCase().includes(query) ||
           topic.name.toLowerCase().includes(query)
         ) {
-          // Check if this indicator is already selected
-          const isSelected = selectedIndicators.some((i) => i.id === indicator.id)
-
           results.push({
             ...indicator,
             topicName: topic.name,
             topicDescription: topic.description,
-            selected: isSelected,
+            selected: selectedIds.has(indicator.id),
           })
         }
       })
     })
 
+    // Set the new search results
     setSearchResults(results)
     setLoading(false)
-
-    // Reset the searching flag
-    isSearching.current = false
 
     if (results.length === 0) {
       toast({
@@ -217,43 +202,50 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
   }
 
   const toggleIndicatorSelection = (result: SearchResult) => {
-    // Update the search results
-    const updatedResults = searchResults.map((r) => (r.id === result.id ? { ...r, selected: !r.selected } : r))
-    setSearchResults(updatedResults)
-
-    // Update the selected results
+    // Get current selection state
     const isCurrentlySelected = result.selected
 
+    // Update this specific result in search results
+    setSearchResults((prev) => prev.map((r) => (r.id === result.id ? { ...r, selected: !isCurrentlySelected } : r)))
+
+    // Update the selected results map
     if (isCurrentlySelected) {
       // Remove from selected
-      setSelectedResults((prev) => prev.filter((r) => r.id !== result.id))
+      const newMap = { ...selectedResultsMap }
+      delete newMap[result.id]
+      setSelectedResultsMap(newMap)
     } else {
       // Add to selected
-      setSelectedResults((prev) => [...prev, { ...result, selected: true }])
+      setSelectedResultsMap((prev) => ({
+        ...prev,
+        [result.id]: { ...result, selected: true },
+      }))
     }
 
     // Notify parent component of selection change
-    const selectedIndicators = updatedResults
-      .filter((r) => r.selected)
-      .map(({ id, name, description }) => ({ id, name, description }))
-
-    onIndicatorsSelected(selectedIndicators)
-  }
-
-  const removeSelectedIndicator = (id: string) => {
-    // Update search results
-    setSearchResults((prev) => prev.map((r) => (r.id === id ? { ...r, selected: false } : r)))
-
-    // Remove from selected results
-    setSelectedResults((prev) => prev.filter((r) => r.id !== id))
-
-    // Notify parent component
-    const updatedIndicators = selectedResults
-      .filter((r) => r.id !== id)
-      .map(({ id, name, description }) => ({ id, name, description }))
+    const updatedIndicators = isCurrentlySelected
+      ? selectedIndicators.filter((ind) => ind.id !== result.id)
+      : [...selectedIndicators, { id: result.id, name: result.name, description: result.description }]
 
     onIndicatorsSelected(updatedIndicators)
   }
+
+  const removeSelectedIndicator = (id: string) => {
+    // Update search results if this indicator is in the current results
+    setSearchResults((prev) => prev.map((r) => (r.id === id ? { ...r, selected: false } : r)))
+
+    // Remove from selected results map
+    const newMap = { ...selectedResultsMap }
+    delete newMap[id]
+    setSelectedResultsMap(newMap)
+
+    // Notify parent component
+    const updatedIndicators = selectedIndicators.filter((ind) => ind.id !== id)
+    onIndicatorsSelected(updatedIndicators)
+  }
+
+  // Convert the selected results map to an array for rendering
+  const selectedResultsArray = Object.values(selectedResultsMap)
 
   return (
     <div className="space-y-4">
@@ -295,11 +287,11 @@ export function IndicatorSearch({ onIndicatorsSelected, selectedIndicators }: In
       </div>
 
       {/* Selected indicators */}
-      {selectedResults.length > 0 && (
+      {selectedResultsArray.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-lg font-medium">Selected Indicators ({selectedResults.length})</h3>
+          <h3 className="text-lg font-medium">Selected Indicators ({selectedResultsArray.length})</h3>
           <div className="flex flex-wrap gap-2">
-            {selectedResults.map((result) => (
+            {selectedResultsArray.map((result) => (
               <Badge key={result.id} variant="secondary" className="flex items-center gap-1">
                 <span className="line-clamp-1 max-w-[300px]">{result.name}</span>
                 <X
