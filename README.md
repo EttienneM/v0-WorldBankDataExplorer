@@ -36,7 +36,8 @@ This repository provides tools and an app (frontend +/− backend) to:
 If a demo or screenshots exist, add them here (GIF or images). Example:
 
 ![screenshot](https://github.com/EttienneM/v0-WorldBankDataExplorer/blob/main/WB-V0%201.png?raw=true)
-
+![screenshot](https://github.com/EttienneM/v0-WorldBankDataExplorer/blob/main/v0%20WB%202.png?raw=true)
+![screenshot](https://github.com/EttienneM/v0-WorldBankDataExplorer/blob/main/v0%20WB%203.png?raw=true)
 ## Requirements
 These are example stacks — follow the one that applies to this repo.
 
