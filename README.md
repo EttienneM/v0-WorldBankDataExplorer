@@ -35,7 +35,7 @@ This repository provides tools and an app (frontend +/− backend) to:
 ## Demo
 If a demo or screenshots exist, add them here (GIF or images). Example:
 
-![screenshot](docs/screenshot.png)
+![screenshot](WB-V0 1.png)
 
 ## Requirements
 These are example stacks — follow the one that applies to this repo.
